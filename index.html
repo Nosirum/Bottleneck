@@ -134,7 +134,7 @@ function dbNet(){
   return{push:flush,stop(del){dead=true;un&&un();if(del&&ref)ref.delete().catch(()=>{})}}}
 
 /* ---------- link anywhere else: phone to phone ---------- */
-function loadPeer(){return window.Peer?Promise.resolve():new Promise((y,n)=>{const s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';s.onload=y;s.onerror=()=>{s.remove();n()};document.head.append(s)})}
+function loadPeer(){return window.Peer?Promise.resolve():new Promise((y,n)=>{const s=document.createElement('script');s.src='peerjs.min.js';s.onload=y;s.onerror=()=>{s.remove();n()};document.head.append(s)})}
 function peerNet(){
   const g=G,host=g.me==='R',opts=window.PEER_OPTS||{};let dead=false,peer=null,conn=null,heard=0,dialled=0,redo=0;
   const up=()=>conn&&conn.open;
