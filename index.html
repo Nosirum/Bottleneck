@@ -43,6 +43,7 @@ input::placeholder{text-transform:none;letter-spacing:0;color:#6b5a48}
 .chip.on{background:var(--birch);box-shadow:0 3px 0 var(--edge)}
 #panel{display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center}
 .play #panel{min-height:98px;gap:4px}
+#offer{align-self:center;min-width:190px}
 #say{font-size:26px;font-weight:700;line-height:1.15}
 #note{font-size:15px;min-height:21px;text-wrap:balance}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}
@@ -78,7 +79,7 @@ g:focus,circle:focus{outline:none}g:focus-visible .ring{stroke:var(--ink);stroke
 </style></head><body>
 <div id="app" class="lobby">
 <header><button class="icon" id="leave" aria-label="Leave game" hidden><svg viewBox="0 0 24 24"><path d="M15 4l-8 8 8 8"/></svg></button><h1>Bottleneck</h1>
-<button class="icon" id="again" aria-label="Restart" hidden><svg viewBox="0 0 24 24"><path d="M4 5v5h5M4.5 10a8 8 0 1 1-.4 4"/></svg></button>
+<button class="icon" id="again" aria-label="Restart or draw" hidden><svg viewBox="0 0 24 24"><path d="M5 12v.1M12 12v.1M19 12v.1" stroke-width="4"/></svg></button>
 <button class="icon" id="snd" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="sw"/></svg></button>
 <button class="icon" id="how" aria-label="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9.2a3 3 0 1 1 4.2 2.8c-.8.4-1.2.9-1.2 1.8M12 17.2v.1"/></svg></button></header>
 <div id="score" hidden><div class="chip" id="c0"><i></i><span></span><b></b></div><div class="chip" id="c1"><i></i><span></span><b></b></div></div>
@@ -90,6 +91,7 @@ g:focus,circle:focus{outline:none}g:focus-visible .ring{stroke:var(--ink);stroke
   <form class="row" id="joinf"><input id="jc" maxlength="5" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Friend’s code" aria-label="Friend’s code"><button id="join">Join</button></form></div>
  <div id="say" aria-live="polite" hidden></div>
  <div id="note" aria-live="polite"></div>
+ <button id="offer" hidden></button>
  <div class="row" id="acts" hidden><button class="go" id="yes"></button><button id="no"></button></div>
 </div></div>
 <dialog id="rules" aria-labelledby="rt"><h2 id="rt">How to play</h2><ul>
@@ -97,7 +99,9 @@ g:focus,circle:focus{outline:none}g:focus-visible .ring{stroke:var(--ink);stroke
 <li>Drag a disc, or tap it and then a hole. It moves one step along a line, in any direction.</li>
 <li>No jumping and no capturing. Everyone has to squeeze through the hole in the middle.</li>
 <li>If none of your discs can move, your turn is skipped.</li>
+<li>Stand-off? Tap the three dots on your turn to offer a draw.</li>
 <li>The first player is picked at random. After that, the loser starts.</li></ul><button id="ok" class="go" style="width:100%">Got it</button></dialog>
+<dialog id="menu" aria-labelledby="mt"><h2 id="mt">Stuck, or starting over?</h2><p id="mp"></p><div style="display:grid;gap:12px"><button class="go" id="md"></button><button id="mr">Restart</button><button id="mk">Keep playing</button></div></dialog>
 <dialog id="sure" aria-labelledby="st"><h2 id="st"></h2><p id="sp"></p><div class="row"><button id="sn">Keep playing</button><button class="go" id="sy"></button></div></dialog>
 <script>
 {
@@ -108,18 +112,20 @@ const E=[[5,8],[6,8],[8,10],[8,11]];
 for(const a of[0,9])for(let c=0;c<4;c++){E.push([a+c,a+4+c]);if(c<3)E.push([a+c,a+c+1],[a+4+c,a+5+c])}
 const N=[...Array(17)].map((_,i)=>E.flatMap(([a,b])=>a===i?[b]:b===i?[a]:[]));
 const GOAL={R:[0,1,2,3],B:[13,14,15,16]},other=p=>p==='R'?'B':'R',NAME={R:'Red',B:'Blue'};
-const fresh=(t,v=1,wins=[0,0])=>({v,b:'BBBB.........RRRR',t,w:'',from:-1,to:-1,skip:0,ask:'',wins:[...wins]});
+const fresh=(t,v=1,wins=[0,0],d=0)=>({v,m:0,d,no:-1,want:'',b:'BBBB.........RRRR',t,w:'',from:-1,to:-1,skip:0,ask:'',wins:[...wins]});
 const moves=(s,i)=>N[i].filter(j=>s.b[j]==='.');
+// a declined draw can be offered again six moves later; long games suggest one
+const LONG=40,canDraw=s=>!(s.no>=0&&(s.m||0)-s.no<6),drawn=s=>({...s,v:s.v+1,ask:'',want:'',w:'D',d:(s.d||0)+1});
 const canMove=(s,p)=>[...s.b].some((c,i)=>c===p&&moves(s,i).length);
 function play(s,from,to){
   if(s.w||s.ask||s.b[from]!==s.t||!moves(s,from).includes(to))return null;
   const a=[...s.b],p=s.t;a[to]=p;a[from]='.';
-  const n={...s,v:s.v+1,b:a.join(''),from,to,skip:0,wins:[...s.wins]};
+  const n={...s,v:s.v+1,m:(s.m||0)+1,b:a.join(''),from,to,skip:0,wins:[...s.wins]};
   if(GOAL[p].every(i=>a[i]===p)){n.w=p;n.wins[p==='R'?0:1]++}
   else if(canMove(n,other(p)))n.t=other(p);else n.skip=1;
   return n}
 const valid=s=>!!s&&Number.isSafeInteger(s.v)&&/^[.RB]{17}$/.test(s.b)&&s.b.split('R').length===5&&s.b.split('B').length===5
-  &&/^[RB]$/.test(s.t)&&/^[RB]?$/.test(s.w)&&/^[RB]?$/.test(s.ask)&&Array.isArray(s.wins)&&s.wins.length===2&&s.wins.every(Number.isSafeInteger);
+  &&/^[RB]$/.test(s.t)&&/^[RBD]?$/.test(s.w)&&[s.m,s.d,s.no].every(n=>n===undefined||Number.isSafeInteger(n))&&/^[RB]?$/.test(s.ask)&&Array.isArray(s.wins)&&s.wins.length===2&&s.wins.every(Number.isSafeInteger);
 
 /* ---------- computer player: looks a few moves ahead ---------- */
 const DIST=N.map((_,i)=>{const d=Array(17).fill(99),q=[i];d[i]=0;for(const a of q)for(const b of N[a])if(d[b]===99){d[b]=d[a]+1;q.push(b)}return d});
@@ -149,7 +155,7 @@ let quiet=store.get('quiet')===true,ac=null;
 const wakeSound=()=>{if(quiet)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume().catch(()=>{})}catch{}};
 const tone=(f,at,len,vol,type='sine')=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)};
 const SFX={lift:()=>tone(520,0,.04,.08,'triangle'),drop:()=>{tone(190,0,.12,.5);tone(760,0,.03,.16,'triangle')},no:()=>tone(130,0,.1,.25),join:()=>{tone(523,0,.15,.2);tone(784,.12,.25,.2)},
-  win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.4,.22,'triangle')),lose:()=>[392,330,262].forEach((f,i)=>tone(f,i*.16,.35,.18,'triangle'))};
+  win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.12,.4,.22,'triangle')),even:()=>[440,440].forEach((f,i)=>tone(f,i*.18,.3,.18,'triangle')),lose:()=>[392,330,262].forEach((f,i)=>tone(f,i*.16,.35,.18,'triangle'))};
 const sfx=n=>{if(!quiet&&ac&&ac.state==='running'&&!document.hidden)try{SFX[n]()}catch{}};
 const buzz=n=>{try{navigator.vibrate&&navigator.vibrate(n)}catch{}};
 addEventListener('pointerdown',wakeSound,true);addEventListener('keydown',wakeSound,true);
@@ -173,7 +179,9 @@ function begin(g,s){net&&net.stop();clearTimeout(timer);G=g;S=s;sel=-1;drag=null
 function leave(msg=''){if(net)net.stop(G&&G.me==='R');net=null;G=S=null;sel=-1;drag=null;seen=false;clearTimeout(timer);store.set('game',null);stay();
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);note=msg;draw()}
 function gone(){if(!S||!S.w)return leave('Your friend left the game.');net&&net.stop();net=null;G.gone=true;keep();note='Your friend has left.';draw()}
-function cpu(){clearTimeout(timer);if(!G||G.mode!=='cpu'||!S||S.w||S.t===G.me)return;
+function cpu(){clearTimeout(timer);if(!G||G.mode!=='cpu'||!S||S.w)return;
+  if(S.ask){timer=setTimeout(()=>put((S.m||0)>=LONG?drawn(S):{...S,v:S.v+1,ask:'',want:'',no:S.m||0}),900);return}
+  if(S.t===G.me)return;
   timer=setTimeout(()=>{const m=think(S,level(S.wins[0])[0],been,level(S.wins[0])[1]);if(!m)return;const n=play(S,...m);been.push(n.b);put(n)},650)}
 // keep the screen on while two phones are playing
 let lock=null;async function stay(){try{if(G&&G.mode==='net'&&!document.hidden){if(!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}else if(lock){lock.release();lock=null}}catch{lock=null}}
@@ -282,7 +290,7 @@ const drop=e=>{if(!drag||e.pointerId!==drag.id)return;const g=drag;drag=null;
   if(g.on){const t=e.type==='pointerup'?near(spot(e),moves(S,g.i),62):-1;if(t>=0){discAt(g.i).classList.remove('drag');return go(t)}sel=-1}else if(g.was)sel=-1;draw()};
 svg.addEventListener('pointerup',drop);svg.addEventListener('pointercancel',drop);
 
-function finish(w){const mine=G.mode==='same'||w===G.me;sfx(mine?'win':'lose');buzz(mine?[40,60,40,60,120]:60);
+function finish(w){if(w==='D')return sfx('even');const mine=G.mode==='same'||w===G.me;sfx(mine?'win':'lose');buzz(mine?[40,60,40,60,120]:60);
   if(!mine||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   const c=w==='R'?['#b81f2f','#f6e4c3','#ff8d7a']:['#1c4f9c','#f6e4c3','#86b6ff'];
   for(let i=0;i<44;i++){const b=document.createElement('i');b.className='bit';b.style.cssText=`left:${Math.random()*100}%;background:${c[i%3]};--t:${1.6+Math.random()*1.4}s;--d:${Math.random()*.6}s;--x:${Math.random()*120-60}px`;b.onanimationend=()=>b.remove();document.body.append(b)}}
@@ -315,22 +323,23 @@ function draw(){
   if(waiting){$('code').textContent=G.code;qr()}
   if(on)['R','B'].forEach((p,k)=>{const c=$('c'+(flip()?1-k:k));c.className='chip'+(!s.w&&s.t===p||s.w===p?' on':'');c.children[0].style.background=p==='R'?'var(--red)':'var(--blue)';c.children[1].textContent=same?NAME[p]:p===G.me?'You':foe;c.children[2].textContent=s.wins[k]});
   const you=on&&!same&&s.t===G.me,They=foe==='Computer'?'The computer':'Your friend';
-  if(G&&!waiting)$('say').textContent=!on?'Joining…':s.w?(same?NAME[s.w]+' wins!':s.w===G.me?'You win!':They+' wins'):s.ask?(asked?'Restart the game?':'Waiting for an answer'):same?NAME[s.t]+'’s move':you?'Your move':They+'’s move';
+  if(G&&!waiting)$('say').textContent=!on?'Joining…':s.w==='D'?'It’s a draw':s.w?(same?NAME[s.w]+' wins!':s.w===G.me?'You win!':They+' wins'):s.ask?(asked?(s.want==='draw'?'Call it a draw?':'Restart the game?'):'Waiting for an answer'):same?NAME[s.t]+'’s move':you?'Your move':They+'’s move';
   document.title=(on&&G.mode==='net'&&you&&!s.w?'Your move: ':'')+'Bottleneck board game';
   const early=on&&s.b==='BBBB.........RRRR';
-  $('note').textContent=note||(!on?'':asked?'Your friend would like to start again.':s.ask?'Asking your friend to restart.':s.w?'':s.skip?(same?`${NAME[other(s.t)]} is blocked, so ${NAME[s.t]} goes again.`:you?`${They} is blocked, so you go again.`:'You’re blocked, so your turn is skipped.'):early&&(same||you)?'Drag a disc along a line. Fill the far row to win.':'');
+  $('note').textContent=note||(!on?'':asked?(s.want==='draw'?'Your friend is offering a draw.':'Your friend would like to start again.'):s.ask?(s.want==='draw'?`${They} has your offer of a draw.`:'Asking your friend to restart.'):s.w?(s.d?`Draws so far: ${s.d}`:''):you&&s.no>=0&&s.no===s.m?`${They} wants to play on.`:s.skip?(same?`${NAME[other(s.t)]} is blocked, so ${NAME[s.t]} goes again.`:you?`${They} is blocked, so you go again.`:'You’re blocked, so your turn is skipped.'):early&&(same||you)?'Drag a disc along a line. Fill the far row to win.':'');
   const over=on&&!!s.w;$('acts').hidden=!(over||asked);
-  if(over||asked){$('yes').textContent=over?'Play again':'Restart';$('no').textContent=over?'Leave':'Keep playing';$('yes').hidden=!!G.gone}
-  $('note').hidden=(over||asked)&&!note}
+  if(over||asked){$('yes').textContent=over?'Play again':s.want==='draw'?'Accept draw':'Restart';$('no').textContent=over?'Leave':'Keep playing';$('yes').hidden=!!G.gone}
+  $('offer').hidden=!(turn&&s.m>=LONG&&canDraw(s));$('offer').textContent=same||s.t!==G?.me?'Call it a draw':'Offer a draw';
+  $('note').hidden=!$('note').textContent&&(over||asked||!$('offer').hidden)}
 
 /* ---------- buttons ---------- */
-let drawn='';
+let shown='';
 const link=()=>location.href.split('#')[0]+'#'+G.code;
 function need(src,name){return window[name]?Promise.resolve():new Promise((y,n)=>{const s=document.createElement('script');s.src=src;s.onload=y;s.onerror=()=>{s.remove();n()};document.head.append(s)})}
 function qr(){if(inClaude){$('qr').hidden=true;$('hint').textContent='Send your friend this code';return}
-  $('hint').textContent='Scan this, or send the link';if(drawn===G.code)return;drawn=G.code;const u=link();$('qr').textContent='';
+  $('hint').textContent='Scan this, or send the link';if(shown===G.code)return;shown=G.code;const u=link();$('qr').textContent='';
   need('qrcode.js','qrcode').then(()=>{const q=window.qrcode(0,'M');q.addData(u);q.make();const n=q.getModuleCount();let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;
-    const v=document.createElementNS(NS,'svg');v.setAttribute('viewBox',`0 0 ${n} ${n}`);v.setAttribute('shape-rendering','crispEdges');el('path',{d,fill:'#241304'},v);$('qr').replaceChildren(v)}).catch(()=>{drawn='';$('qr').hidden=true})}
+    const v=document.createElementNS(NS,'svg');v.setAttribute('viewBox',`0 0 ${n} ${n}`);v.setAttribute('shape-rendering','crispEdges');el('path',{d,fill:'#241304'},v);$('qr').replaceChildren(v)}).catch(()=>{shown='';$('qr').hidden=true})}
 const coin=()=>fresh(Math.random()<.5?'R':'B');
 function sure(t,p,y,f){$('st').textContent=t;$('sp').textContent=p;$('sy').textContent=y;$('sy').onclick=()=>{$('sure').close();f()};$('sure').showModal()}
 $('sn').onclick=()=>$('sure').close();
@@ -339,10 +348,16 @@ $('same').onclick=()=>begin({mode:'same',me:'R'},coin());
 $('cpu').onclick=()=>begin({mode:'cpu',me:'R'},coin());
 const joinCode=c=>{c=clean(c);if(c.length<5){say('Codes are five letters.');return $('jc').focus()}$('jc').value='';$('jc').blur();begin({mode:'net',code:c,me:'B',guest:''},null)};
 $('joinf').onsubmit=e=>{e.preventDefault();joinCode($('jc').value)};
-const anew=()=>{been=[];put(fresh(other(S.w||S.t),S.v+1,S.wins))};
-$('yes').onclick=()=>{if(S&&(S.w||S.ask))anew()};
-$('no').onclick=()=>{if(!S)return;if(S.w)leave();else if(S.ask)put({...S,v:S.v+1,ask:''})};
-$('again').onclick=()=>{if(!myTurn())return;if(G.mode==='net')put({...S,v:S.v+1,ask:G.me});else sure('Restart the game?','The discs go back to their starting rows. The score stays.','Restart',()=>myTurn()&&anew())};
+const anew=()=>{been=[];put(fresh(other(S.w&&S.w!=='D'?S.w:S.t),S.v+1,S.wins,S.d||0))};
+$('yes').onclick=()=>{if(!S)return;if(S.w)anew();else if(S.ask)S.want==='draw'?put(drawn(S)):anew()};
+$('no').onclick=()=>{if(!S)return;if(S.w)leave();else if(S.ask)put({...S,v:S.v+1,ask:'',want:'',no:S.want==='draw'?S.m||0:S.no})};
+const offer=()=>{if(!myTurn()||!canDraw(S))return;put(G.mode==='same'?drawn(S):{...S,v:S.v+1,ask:G.me,want:'draw'})};
+$('offer').onclick=offer;
+$('again').onclick=()=>{if(!myTurn())return;const two=G.mode==='net',ok=canDraw(S);
+  $('md').textContent=G.mode==='same'?'Call it a draw':'Offer a draw';$('md').hidden=!ok;
+  $('mp').textContent=(ok?'':'Your last offer was turned down. You can offer again in a few moves. ')+(two?'Your friend has to agree to a draw or a restart.':'A restart puts the discs back and keeps the score.');$('menu').showModal()};
+$('md').onclick=()=>{$('menu').close();offer()};$('mk').onclick=()=>$('menu').close();
+$('mr').onclick=()=>{$('menu').close();if(!myTurn())return;if(G.mode==='net')put({...S,v:S.v+1,ask:G.me,want:''});else anew()};
 $('leave').onclick=()=>{if(!S||S.w||S.b==='BBBB.........RRRR'||G.mode==='net'&&G.me==='R'&&!seen)return leave();
   sure('Leave this game?',G.mode==='net'?'It ends for your friend too.':'You’ll lose this game and the score.','Leave',()=>leave())};
 $('share').onclick=async()=>{const url=link();
@@ -353,7 +368,7 @@ if(inClaude)$('share').textContent='Copy code';
 const speaker=()=>{$('sw').setAttribute('d',quiet?'M17 9l5 6M22 9l-5 6':'M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11');$('snd').setAttribute('aria-label',quiet?'Turn sound on':'Turn sound off')};
 $('snd').onclick=()=>{quiet=!quiet;store.set('quiet',quiet);speaker();if(!quiet){wakeSound();setTimeout(()=>sfx('drop'),80)}};speaker();
 $('how').onclick=()=>$('rules').showModal();$('ok').onclick=()=>$('rules').close();
-for(const d of[$('rules'),$('sure')])d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)d.close()}});
+for(const d of[$('rules'),$('sure'),$('menu')])d.addEventListener('click',e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)d.close()}});
 
 /* ---------- resume, or join from a link ---------- */
 const hashCode=()=>/^#[A-Za-z]{5}$/.test(location.hash)?clean(location.hash):'';
